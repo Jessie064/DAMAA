@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Filipino Checkers (Dama)</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f5f5f5;
+      height: 100vh;
+      margin: 0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      flex-direction: column;
+    }
+    h1 {
+      margin-bottom: 10px;
+    }
+    #turn-indicator {
+      font-size: 18px;
+      margin-bottom: 10px;
+      font-weight: bold;
+    }
+    #board {
+      display: grid;
+      grid-template-columns: repeat(8, 60px);
+      grid-template-rows: repeat(8, 60px);
+      border: 3px solid black;
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+    }
+    .cell {
+      width: 60px;
+      height: 60px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .light { background: #eee; }
+    .dark { background: #b58863; }
+    .piece {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      cursor: pointer;
+      transition: box-shadow 0.3s ease;
+    }
+    .red { background: red; }
+    .black { background: black; }
+    .selected {
+      outline: 3px solid yellow;
+    }
+    .dama {
+      border: 3px solid gold;
+      box-shadow: 0 0 10px gold;
+    }
+    .glow {
+      box-shadow: 0 0 15px 5px rgba(255, 255, 0, 0.8);
+    }
+    #reset-btn {
+      margin-top: 15px;
+      padding: 6px 12px;
+      font-size: 16px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <h1>Filipino Checkers (Dama)</h1>
+  <div id="turn-indicator">Turn: Black</div>
+  <div id="board"></div>
+  <button id="reset-btn">Reset Game</button>
+
+  <script>
+    const board = document.getElementById("board");
+    const turnIndicator = document.getElementById("turn-indicator");
+    const resetBtn = document.getElementById("reset-btn");
+
+    let selectedPiece = null;
+    let currentTurn = "black";
+    let gameBoard = [];
+
+    // Fetch game state from API
+    async function fetchGame() {
+      const res = await fetch("/game");
+      const data = await res.json();
+      gameBoard = data.board;
+      currentTurn = data.currentTurn;
+      renderBoard();
+    }
+
+    // Make move via API
+    async function makeMoveAPI(from, to) {
+      const res = await fetch("/game/move", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ from, to })
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        gameBoard = data.board;
+        currentTurn = data.currentTurn;
+        selectedPiece = null;
+        renderBoard();
+      } else {
+        const error = await res.json();
+        alert(error.error);
+      }
+    }
+
+    // Reset game via API
+    async function resetGame() {
+      const res = await fetch("/game/reset", { method: "POST" });
+      const data = await res.json();
+      gameBoard = data.board;
+      currentTurn = data.currentTurn;
+      selectedPiece = null;
+      renderBoard();
+    }
+
+    // Render board and pieces
+    function renderBoard() {
+      board.innerHTML = "";
+      for (let row = 0; row < 8; row++) {
+        for (let col = 0; col < 8; col++) {
+          const cell = document.createElement("div");
+          cell.classList.add("cell");
+          cell.dataset.row = row;
+          cell.dataset.col = col;
+
+          if ((row + col) % 2 === 0) {
+            cell.classList.add("light");
+          } else {
+            cell.classList.add("dark");
+
+            const pieceData = gameBoard[row][col];
+            if (pieceData) {
+              const piece = document.createElement("div");
+              piece.classList.add("piece", pieceData.color);
+              if (pieceData.dama) piece.classList.add("dama");
+              if (pieceData.color === currentTurn) piece.classList.add("glow");
+              cell.appendChild(piece);
+            }
+          }
+
+          board.appendChild(cell);
+        }
+      }
+      turnIndicator.textContent = `Turn: ${currentTurn.charAt(0).toUpperCase() + currentTurn.slice(1)}`;
+    }
+
+    // Handle clicks
+    board.addEventListener("click", async (e) => {
+      const cell = e.target.closest(".cell");
+      if (!cell) return;
+
+      const row = parseInt(cell.dataset.row);
+      const col = parseInt(cell.dataset.col);
+      const pieceDiv = cell.querySelector(".piece");
+
+      // Select a piece
+      if (pieceDiv && pieceDiv.classList.contains(currentTurn)) {
+        if (selectedPiece) {
+          const prevCell = document.querySelector(`.cell[data-row='${selectedPiece.row}'][data-col='${selectedPiece.col}'] .piece`);
+          if (prevCell) prevCell.classList.remove("selected");
+        }
+        pieceDiv.classList.add("selected");
+        selectedPiece = { row, col };
+      }
+      // Move selected piece
+      else if (selectedPiece && !pieceDiv && cell.classList.contains("dark")) {
+        await makeMoveAPI(selectedPiece, { row, col });
+      }
+    });
+
+    resetBtn.addEventListener("click", resetGame);
+
+    fetchGame();
+  </script>
+</body>
+</html>
